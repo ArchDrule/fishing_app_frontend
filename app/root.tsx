@@ -10,6 +10,7 @@ import {
 import type { Route } from "./+types/root";
 import { Theme } from "@radix-ui/themes";
 import "./app.css";
+import "maplibre-gl/dist/maplibre-gl.css";
 
 export const links: Route.LinksFunction = () => [
   { rel: "preconnect", href: "https://fonts.googleapis.com" },
@@ -23,6 +24,13 @@ export const links: Route.LinksFunction = () => [
     href: "https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap",
   },
 ];
+
+export function meta() {
+  return [
+    { title: "Карта рыбака" },
+    { name: "description", content: "Водоемы, рыба и ваши уловы на одной карте" },
+  ];
+}
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
@@ -46,6 +54,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
 export default function App() {
   return <Outlet />;
+}
+
+export function HydrateFallback() {
+  return <div className="grid h-dvh place-items-center">Загрузка…</div>;
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
