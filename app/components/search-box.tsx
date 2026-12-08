@@ -1,5 +1,5 @@
 // app/components/search-box.tsx
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import type { Waterbody } from "~/data/types/lakes";
 
@@ -20,6 +20,10 @@ export function SearchBox({
 
   const hasQuery = value.trim().length > 0;
   const shown = results.slice(0, MAX_RESULTS);
+
+  useEffect(() => {
+    if (hasQuery) setOpen(true);
+  }, [value, hasQuery]);
 
   const pick = (id: string) => {
     onPick(id);

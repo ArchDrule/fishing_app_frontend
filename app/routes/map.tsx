@@ -28,8 +28,18 @@ export default function MapRoute() {
     const filtered = useMemo(() => {
         const q = query.trim().toLowerCase();
         if (!q) return lakes;
-        return lakes.filter((l) =>
-            [l.name, l.type, l.address, ...l.fish]
+        return lakes.filter((lake) =>
+            [
+                lake.name,
+                lake.type,
+                lake.address,
+                lake.description,
+                lake.bottom,
+                lake.shoreline,
+                lake.access,
+                ...lake.fish,
+            ]
+                .filter(Boolean)
                 .join(" ")
                 .toLowerCase()
                 .includes(q),
@@ -70,7 +80,11 @@ export default function MapRoute() {
             {/* Панель выбранного водоема */}
             {selected && (
                 <aside className="absolute inset-y-0 right-0 z-10 w-full overflow-y-auto bg-white shadow-xl sm:w-96">
-                    <LakePanel lake={selected} onClose={() => select(undefined)} />
+                    <LakePanel
+                        lake={selected}
+                        onClose={() => select(undefined)}
+                        onFishSelect={(fish) => setQuery(fish)}
+                    />
                 </aside>
             )}
         </div>
