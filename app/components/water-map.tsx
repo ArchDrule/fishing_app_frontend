@@ -64,7 +64,9 @@ export default function WaterMap({
                 const map = e.target;
                 for (const layer of map.getStyle().layers) {
                     if (layer.type === "background") continue;
-                    const sourceLayer = (layer as { "source-layer"?: string })["source-layer"];
+                    const sourceLayer = (layer as { "source-layer"?: string })[
+                        "source-layer"
+                    ];
                     if (!sourceLayer || !KEEP_SOURCE_LAYERS.has(sourceLayer)) {
                         map.setLayoutProperty(layer.id, "visibility", "none");
                     }
@@ -86,8 +88,9 @@ export default function WaterMap({
                 >
                     {/* любой свой JSX */}
                     <button
-                        className={`size-4 rounded-full border-2 border-white shadow ${l.id === selectedId ? "bg-amber-500" : "bg-sky-600"
-                            }`}
+                        className={`size-4 rounded-full border-2 border-white shadow ${
+                            l.id === selectedId ? "bg-amber-500" : "bg-red-500"
+                        }`}
                         aria-label={l.name}
                     />
                 </Marker>

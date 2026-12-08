@@ -93,7 +93,7 @@ export default function MapRoute() {
 
 function MapPlaceholder() {
     return (
-        <div className="grid h-full w-full place-items-center bg-sky-50 text-sm text-neutral-500">
+        <div className="grid h-full w-full place-items-center bg-[#E9A4A4] text-sm text-neutral-500">
             Загрузка карты…
         </div>
     );
