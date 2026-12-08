@@ -2,6 +2,7 @@
 import { useRef } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import { getLastCatch, type Waterbody } from "~/data/types/lakes";
+import { WeatherTab } from "~/components/weather-tab";
 
 const dateFormat = new Intl.DateTimeFormat("ru-RU", {
     day: "numeric",
@@ -182,7 +183,7 @@ export function LakePanel({
 
                 <Tabs.Content value="weather" className="min-h-0 flex-1 overflow-y-auto p-4 outline-none">
                     <div className="space-y-5">
-                        <PlaceholderTab title="Погода" description="Прогноз погоды и условия для рыбалки будут добавлены на следующем этапе." />
+                        <WeatherTab lake={lake} />
                         <LastCatchSection lakeId={lake.id} />
                     </div>
                 </Tabs.Content>
