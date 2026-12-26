@@ -1,11 +1,34 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 
-import { lakes, getLakeById } from "~/data/types/lakes";
+import type { Waterbody, WaterbodyMapItem, WaterbodySearchItem } from "~/data/types/lakes";
+import { ApiError } from "~/services/api-client";
+import { getWaterBodies, getWaterBody, searchWaterBodies, type MapBounds } from "~/services/water-body-service";
 import { SearchBox } from "~/components/search-box";
 import { LakePanel } from "~/components/lake-panel";
 
 const WaterMap = lazy(() => import("~/components/water-map"));
+
+type ListResult = {
+    bounds: MapBounds;
+    lakes: WaterbodyMapItem[];
+    error?: string;
+};
+type CardResult = {
+    id: string;
+    lake?: Waterbody;
+    error?: string;
+};
+
+type SearchResult = {
+    query: string;
+    items: WaterbodySearchItem[];
+    error?: string;
+};
+
+function errorMessage(error: unknown, fallback: string) {
+    return error instanceof ApiError ? error.message : fallback;
+}
 
 export function meta() {
     return [{ title: "Карта рыбака" }];
@@ -14,40 +37,169 @@ export function meta() {
 export default function MapRoute() {
     const [params, setParams] = useSearchParams();
     const selectedId = params.get("lake") ?? undefined;
-    const selected = getLakeById(selectedId);
+    const [bounds, setBounds] = useState<MapBounds | null>(null);
+    const [listResult, setListResult] = useState<ListResult | null>(null);
+    const [cardResult, setCardResult] = useState<CardResult | null>(null);
+    const [listRetry, setListRetry] = useState(0);
+    const [cardRetry, setCardRetry] = useState(0);
     const [query, setQuery] = useState("");
+    const [searchOpen, setSearchOpen] = useState(false);
+    const [searchResult, setSearchResult] = useState<SearchResult | null>(null);
+    const [searchRetry, setSearchRetry] = useState(0);
+    const [selectionPreview, setSelectionPreview] = useState<WaterbodyMapItem | null>(null);
+    const [focusTarget, setFocusTarget] = useState<{ id: string; request: number } | null>(null);
+    const searchQuery = query.trim();
     const [mounted, setMounted] = useState(false);
-    const [sheetExpanded, setSheetExpanded] = useState(false);
+    const [sheetExpanded, setSheetExpanded] = useState(Boolean(selectedId));
     const pointerStart = useRef<number | null>(null);
     const didDragHandle = useRef(false);
 
     useEffect(() => setMounted(true), []);
-    const filtered = useMemo(() => {
-        const q = query.trim().toLowerCase();
-        if (!q) return lakes;
-        return lakes.filter((lake) =>
-            [
-                lake.name,
-                lake.type,
-                lake.address,
-                lake.description,
-                lake.bottom,
-                lake.shoreline,
-                lake.access,
-                ...lake.fish,
-            ]
-                .filter(Boolean)
-                .join(" ")
-                .toLowerCase()
-                .includes(q),
-        );
-    }, [query]);
 
-    const select = (id?: string) => {
-        setParams(id ? { lake: id } : {}, { replace: true });
-        setSheetExpanded(false);
-        if (!id) setQuery("");
+    const onBoundsChange = useCallback((next: MapBounds) => {
+        setBounds((previous) =>
+            previous && previous.every((value, index) => value === next[index])
+                ? previous
+                : next,
+        );
+    }, []);
+
+    useEffect(() => {
+        if (!bounds) return;
+        const controller = new AbortController();
+        // moveend/resize могут прийти подряд: отправляем только последний запрос.
+        const timeout = window.setTimeout(() => {
+            getWaterBodies(bounds, controller.signal)
+                .then((lakes) => {
+                    if (!controller.signal.aborted) setListResult({ bounds, lakes });
+                })
+                .catch((error: unknown) => {
+                    if (!controller.signal.aborted) {
+                        setListResult({
+                            bounds,
+                            lakes: [],
+                            error: errorMessage(error, "Не удалось загрузить водоёмы."),
+                        });
+                    }
+                });
+        }, 180);
+        return () => {
+            window.clearTimeout(timeout);
+            controller.abort();
+        };
+    }, [bounds, listRetry]);
+
+    useEffect(() => {
+        if (!mounted || !selectedId) return;
+        const controller = new AbortController();
+        getWaterBody(selectedId, controller.signal)
+            .then((lake) => {
+                if (!controller.signal.aborted) setCardResult({ id: selectedId, lake });
+            })
+            .catch((error: unknown) => {
+                if (!controller.signal.aborted) {
+                    setCardResult({
+                        id: selectedId,
+                        error: error instanceof ApiError && error.status === 404
+                            ? "Водоём не найден или не опубликован."
+                            : errorMessage(error, "Не удалось загрузить карточку водоёма."),
+                    });
+                }
+            });
+        return () => controller.abort();
+    }, [mounted, selectedId, cardRetry]);
+
+    useEffect(() => {
+        if (!searchQuery) return;
+        const controller = new AbortController();
+        // Поиск не зависит от карты; запрос отправляется после паузы ввода.
+        const timeout = window.setTimeout(() => {
+            searchWaterBodies(searchQuery, controller.signal)
+                .then((items) => {
+                    if (!controller.signal.aborted) setSearchResult({ query: searchQuery, items });
+                })
+                .catch((error: unknown) => {
+                    if (!controller.signal.aborted) {
+                        setSearchResult({
+                            query: searchQuery,
+                            items: [],
+                            error: errorMessage(error, "Не удалось выполнить поиск."),
+                        });
+                    }
+                });
+        }, 300);
+        return () => {
+            window.clearTimeout(timeout);
+            controller.abort();
+        };
+    }, [searchQuery, searchRetry]);
+
+    // Результаты старой области и старой карточки никогда не показываем как новые.
+    const currentList = listResult?.bounds === bounds ? listResult : null;
+    const lakes = useMemo(() => currentList?.lakes ?? [], [currentList]);
+    const currentCard = cardResult?.id === selectedId ? cardResult : null;
+    const selected = currentCard?.lake;
+    const selectedPreview = selected
+        ?? (selectionPreview?.id === selectedId ? selectionPreview : undefined)
+        ?? lakes.find((lake) => lake.id === selectedId);
+    const listLoading = Boolean(bounds && !currentList);
+    const currentSearch = searchResult?.query === searchQuery ? searchResult : null;
+    const searchLoading = Boolean(searchQuery && !currentSearch);
+
+    const changeQuery = (value: string) => {
+        if (value.trim() !== searchQuery) setSearchResult(null);
+        setQuery(value);
+        setSearchOpen(Boolean(value.trim()));
     };
+
+    const select = (id?: string, preview?: WaterbodyMapItem) => {
+        if (id !== selectedId) setCardResult(null);
+        if (id) {
+            setSelectionPreview(preview ?? lakes.find((lake) => lake.id === id) ?? null);
+            setFocusTarget((previous) => ({ id, request: (previous?.request ?? 0) + 1 }));
+        } else {
+            setSelectionPreview(null);
+            changeQuery("");
+        }
+        setParams(id ? { lake: id } : {}, { replace: true });
+        setSearchOpen(false);
+        setSheetExpanded(false);
+    };
+
+    const retrySearch = () => {
+        setSearchResult(null);
+        setSearchRetry((value) => value + 1);
+    };
+
+    const retryList = () => {
+        setListResult(null);
+        setListRetry((value) => value + 1);
+    };
+    const retryCard = () => {
+        setCardResult(null);
+        setCardRetry((value) => value + 1);
+    };
+    const selectFish = (fish: string) => {
+        changeQuery(fish);
+        setSheetExpanded(false);
+    };
+
+    const renderCard = () =>
+        selected ? (
+            <LakePanel
+                key={selected.id}
+                lake={selected}
+                onClose={() => select(undefined)}
+                onFishSelect={selectFish}
+            />
+        ) : (
+            <CardStatus
+                name={selectedPreview?.name}
+                error={currentCard?.error}
+                onRetry={retryCard}
+                onClose={() => select(undefined)}
+            />
+        );
 
     const mobilePanel = (
         <section
@@ -83,19 +235,13 @@ export default function MapRoute() {
             >
                 <span className="h-1 w-10 rounded-full bg-neutral-400" />
             </button>
-            {selected && sheetExpanded ? (
+            {selectedId && sheetExpanded ? (
                 <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-                    <LakePanel
-                        lake={selected}
-                        onClose={() => select(undefined)}
-                        onFishSelect={(fish) => {
-                            setQuery(fish);
-                        }}
-                    />
+                    {renderCard()}
                 </div>
-            ) : selected ? (
+            ) : selectedId ? (
                 <CollapsedSelectedPanel
-                    name={selected.name}
+                    name={selectedPreview?.name ?? (currentCard?.error ? "Не удалось загрузить водоём" : "Загрузка водоёма…")}
                     onOpen={() => setSheetExpanded(true)}
                     onClose={() => select(undefined)}
                 />
@@ -111,9 +257,12 @@ export default function MapRoute() {
                 {mounted ? (
                     <Suspense fallback={<MapPlaceholder />}>
                         <WaterMap
-                            lakes={filtered}
+                            lakes={lakes}
                             selectedId={selectedId}
+                            selectedPosition={selectedPreview?.position}
+                            focusRequest={focusTarget?.id === selectedId ? focusTarget?.request : undefined}
                             onSelect={select}
+                            onBoundsChange={onBoundsChange}
                         />
                     </Suspense>
                 ) : (
@@ -122,30 +271,81 @@ export default function MapRoute() {
             </div>
 
             <div
-                className={`absolute left-3 right-3 top-3 z-20 sm:left-4 sm:top-4 sm:right-auto sm:w-80 ${sheetExpanded ? "mobile-search-under-sheet" : ""}`}
+                className={`absolute left-3 right-3 top-3 z-20 sm:left-4 sm:top-4 sm:right-auto sm:w-80 ${sheetExpanded ? "max-sm:invisible max-sm:pointer-events-none" : ""}`}
             >
                 <SearchBox
                     value={query}
-                    onChange={setQuery}
-                    results={filtered}
-                    onPick={(id) => {
-                        select(id);
+                    onChange={changeQuery}
+                    open={searchOpen}
+                    onOpenChange={setSearchOpen}
+                    results={currentSearch?.items ?? []}
+                    loading={searchLoading}
+                    error={currentSearch?.error}
+                    onRetry={retrySearch}
+                    onPick={(item) => {
+                        select(item.id, item);
                         setSheetExpanded(true);
                     }}
                 />
             </div>
 
-            {selected && (
+            {bounds && (listLoading || currentList?.error || currentList?.lakes.length === 0) && (
+                <div className="absolute left-3 right-3 top-16 z-10 rounded-xl bg-white px-3 py-2 text-xs text-neutral-600 shadow-md sm:left-4 sm:right-auto sm:w-80" role={currentList?.error ? "alert" : "status"}>
+                    {listLoading ? (
+                        <span className="flex items-center gap-2">
+                            <span className="size-4 animate-spin rounded-full border-2 border-neutral-300 border-t-[#A14B4B]" />
+                            Загрузка водоёмов…
+                        </span>
+                    ) : currentList?.error ? (
+                        <div className="space-y-1">
+                            <p>{currentList.error}</p>
+                            <button type="button" onClick={retryList} className="font-semibold text-[#A14B4B]">Повторить</button>
+                        </div>
+                    ) : (
+                        "В этой области нет опубликованных водоёмов."
+                    )}
+                </div>
+            )}
+
+            {selectedId && (
                 <aside className="absolute inset-y-0 right-0 z-10 hidden w-96 overflow-y-auto bg-white shadow-xl sm:block">
-                    <LakePanel
-                        lake={selected}
-                        onClose={() => select(undefined)}
-                        onFishSelect={setQuery}
-                    />
+                    {renderCard()}
                 </aside>
             )}
 
             {mobilePanel}
+        </div>
+    );
+}
+
+function CardStatus({
+    name,
+    error,
+    onRetry,
+    onClose,
+}: {
+    name?: string;
+    error?: string;
+    onRetry: () => void;
+    onClose: () => void;
+}) {
+    return (
+        <div className="p-4">
+            <div className="mb-4 flex items-center justify-between gap-3">
+                <h2 className="text-lg font-semibold text-neutral-900">{name ?? "Водоём"}</h2>
+                <button type="button" onClick={onClose} aria-label="Закрыть" className="grid size-8 shrink-0 place-items-center rounded-lg bg-neutral-100 text-neutral-600">×</button>
+            </div>
+            {error ? (
+                <div role="alert" className="space-y-3 rounded-xl border border-neutral-200 p-4 text-sm">
+                    <p className="text-neutral-700">{error}</p>
+                    <button type="button" onClick={onRetry} className="rounded-lg bg-[#E9A4A4] px-3 py-2 font-semibold text-neutral-900">Повторить</button>
+                </div>
+            ) : (
+                <div role="status" className="flex items-center gap-3 rounded-xl bg-neutral-50 p-4 text-sm text-neutral-600">
+                    <span className="size-5 animate-spin rounded-full border-2 border-neutral-300 border-t-[#A14B4B]" />
+                    Загрузка карточки…
+                </div>
+            )}
         </div>
     );
 }

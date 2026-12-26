@@ -1,7 +1,8 @@
 // app/components/lake-panel.tsx
 import { useEffect, useRef, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { lakes, type Waterbody } from "~/data/types/lakes";
+import type { Waterbody, WaterbodyAccessType } from "~/data/types/lakes";
+import { WeatherTab } from "~/components/weather-tab";
 
 const dateFormat = new Intl.DateTimeFormat("ru-RU", {
     day: "numeric",
@@ -13,7 +14,15 @@ const shortDateFormat = new Intl.DateTimeFormat("ru-RU", {
     day: "numeric",
     month: "long",
     year: "numeric",
+    timeZone: "UTC",
 });
+
+const ACCESS_LABELS: Record<WaterbodyAccessType, string> = {
+    FREE: "Бесплатный доступ",
+    PAID: "Платный доступ",
+    PERMIT: "Требуется разрешение",
+    UNKNOWN: "Условия доступа не подтверждены",
+};
 
 export function LakePanel({
     lake,
@@ -35,9 +44,11 @@ export function LakePanel({
                     <h2 className="mt-2 text-lg font-semibold leading-tight text-neutral-900">
                         {lake.name}
                     </h2>
-                    <p className="mt-1 text-sm text-neutral-500">
-                        {lake.address}
-                    </p>
+                    {lake.address && (
+                        <p className="mt-1 text-sm text-neutral-500">
+                            {lake.address}
+                        </p>
+                    )}
                 </div>
 
                 <button
@@ -169,28 +180,28 @@ export function LakePanel({
                 <Tabs.Content value="info" className="min-h-0 flex-1 overflow-y-auto p-4 outline-none">
                     <div className="space-y-5">
                         <InfoTab lake={lake} onFishSelect={onFishSelect} />
-                        <LastCatchSection lakeId={lake.id} />
+                        <LastCatchSection lakeId={lake.id} lakeName={lake.name} />
                     </div>
                 </Tabs.Content>
 
                 <Tabs.Content value="depth" className="min-h-0 flex-1 overflow-y-auto p-4 outline-none">
                     <div className="space-y-5">
                         <DepthTab lake={lake} />
-                        <LastCatchSection lakeId={lake.id} />
+                        <LastCatchSection lakeId={lake.id} lakeName={lake.name} />
                     </div>
                 </Tabs.Content>
 
                 <Tabs.Content value="weather" className="min-h-0 flex-1 overflow-y-auto p-4 outline-none">
                     <div className="space-y-5">
-                        <PlaceholderTab title="Погода" description="Прогноз погоды и условия для рыбалки будут добавлены на следующем этапе." />
-                        <LastCatchSection lakeId={lake.id} />
+                        <WeatherTab lake={lake} />
+                        <LastCatchSection lakeId={lake.id} lakeName={lake.name} />
                     </div>
                 </Tabs.Content>
 
                 <Tabs.Content value="share" className="min-h-0 flex-1 overflow-y-auto p-4 outline-none">
                     <div className="space-y-5">
                         <ShareTab lake={lake} />
-                        <LastCatchSection lakeId={lake.id} />
+                        <LastCatchSection lakeId={lake.id} lakeName={lake.name} />
                     </div>
                 </Tabs.Content>
             </Tabs.Root>
@@ -237,7 +248,7 @@ function InfoTab({ lake, onFishSelect }: { lake: Waterbody; onFishSelect: (fish:
                             key={fish}
                             type="button"
                             onClick={() => onFishSelect(fish)}
-                            title={`Найти водоёмы, где встречается: ${fish}`}
+                            title={`Подставить в поиск: ${fish}`}
                             className="rounded-full bg-[#E9A4A4] px-2.5 py-1 text-xs transition-colors hover:bg-[#d98d8d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A14B4B]"
                         >
                             {fish}
@@ -245,9 +256,9 @@ function InfoTab({ lake, onFishSelect }: { lake: Waterbody; onFishSelect: (fish:
                     ))}
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-neutral-500">
-                    Справочный список видов из открытых источников. Он не
-                    гарантирует наличие рыбы в конкретной точке или клёв в
-                    выбранный день.
+                    {lake.fish.length > 0
+                        ? "Справочный список не гарантирует наличие рыбы или клёв."
+                        : "Нет подтверждённых сведений о видах рыб."}
                 </p>
             </section>
 
@@ -299,16 +310,34 @@ function InfoTab({ lake, onFishSelect }: { lake: Waterbody; onFishSelect: (fish:
                 </section>
             )}
 
-            {lake.access && (
-                <section className="rounded-xl border border-amber-200 bg-amber-50 p-3">
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-amber-800">
-                        Доступ и ограничения
-                    </h3>
+            <section className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-amber-800">
+                    Доступ и ограничения
+                </h3>
+                <p className="mt-1 text-sm font-semibold text-amber-950">
+                    {ACCESS_LABELS[lake.accessType] ?? ACCESS_LABELS.UNKNOWN}
+                </p>
+                {lake.accessNotes && (
                     <p className="mt-1 text-sm leading-relaxed text-amber-950">
-                        {lake.access}
+                        {lake.accessNotes}
                     </p>
-                </section>
-            )}
+                )}
+                {lake.rulesNotes && (
+                    <div className="mt-2 text-sm leading-relaxed text-amber-950">
+                        <strong>Правила:</strong> {lake.rulesNotes}
+                    </div>
+                )}
+            </section>
+
+            <section className="space-y-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-neutral-400">
+                    Парковка
+                </h3>
+                <p className="text-sm text-neutral-700">
+                    {lake.hasParking === true ? "Есть" : lake.hasParking === false ? "Нет" : "Нет сведений"}
+                </p>
+                {lake.parkingNotes && <p className="text-sm text-neutral-700">{lake.parkingNotes}</p>}
+            </section>
 
             {lake.dataNote && (
                 <Detail label="Примечание к данным" value={lake.dataNote} />
@@ -319,11 +348,16 @@ function InfoTab({ lake, onFishSelect }: { lake: Waterbody; onFishSelect: (fish:
                     <h3 className="text-xs font-semibold uppercase tracking-wide text-neutral-400">
                         Источники
                     </h3>
-                    <span className="text-[11px] text-neutral-400">
-                        Проверено{" "}
-                        {shortDateFormat.format(new Date(lake.checkedAt))}
-                    </span>
                 </div>
+                <p className="mb-2 text-[11px] text-neutral-500">
+                    Дата проверки карточки:{" "}
+                    {lake.checkedAt && Number.isFinite(Date.parse(lake.checkedAt))
+                        ? shortDateFormat.format(new Date(lake.checkedAt))
+                        : "не указана"}
+                </p>
+                {lake.sources.length === 0 && (
+                    <p className="text-xs text-neutral-500">Источники не указаны.</p>
+                )}
                 <ul className="space-y-2">
                     {lake.sources.map((source) => (
                         <li key={source.url}>
@@ -381,7 +415,7 @@ type StoredCatch = {
 
 const CATCH_STORAGE_KEY = "fishing-app-catches-v1";
 
-function LastCatchSection({ lakeId }: { lakeId: string }) {
+function LastCatchSection({ lakeId, lakeName }: { lakeId: string; lakeName: string }) {
     const [record, setRecord] = useState<StoredCatch | null>(null);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState("");
@@ -471,7 +505,7 @@ function LastCatchSection({ lakeId }: { lakeId: string }) {
                         <p className="font-semibold text-neutral-900">
                             {dateTimeFormat.format(new Date(record.date))} — Карась (1 шт.)
                         </p>
-                        <p><strong className="text-neutral-900">Место:</strong> {lakeNameForCatch(lakeId)}</p>
+                        <p><strong className="text-neutral-900">Место:</strong> {lakeName}</p>
                         <p><strong className="text-neutral-900">Погода:</strong> пасмурно, -12°C, ветер юго-западный 3 м/с, давление 745 мм рт. ст.</p>
                         <p><strong className="text-neutral-900">Снасть:</strong> поплавочная удочка</p>
                         <p><strong className="text-neutral-900">Наживка:</strong> мотыль</p>
@@ -488,18 +522,14 @@ function LastCatchSection({ lakeId }: { lakeId: string }) {
     );
 }
 
-function lakeNameForCatch(lakeId: string) {
-    // Название водоёма для демонстрационной записи берётся из справочника.
-    return lakes.find((lake) => lake.id === lakeId)?.name ?? lakeId;
-}
-
 function DepthTab({ lake }: { lake: Waterbody }) {
     const maxDepth = lake.maxDepthM;
     const meanDepth = lake.meanDepthM;
-    const scaleMax = maxDepth && maxDepth > 0 ? maxDepth : 7;
-    const levels = [0.2, 0.4, 0.65, 1].map((part) =>
-        new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 }).format(scaleMax * part),
-    );
+    const levels = maxDepth != null && maxDepth > 0
+        ? [0.2, 0.4, 0.65, 1].map((part) =>
+            new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 }).format(maxDepth * part),
+        )
+        : null;
     const palette = ["#a7e4f2", "#62c9ed", "#42afe0", "#246f9c"];
 
     return (
@@ -510,7 +540,7 @@ function DepthTab({ lake }: { lake: Waterbody }) {
                     <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-800">Схематическая модель</span>
                 </div>
                 <p className="mt-1 text-xs leading-relaxed text-neutral-500">
-                    Демонстрация цветовых зон по диапазону глубин. Форма и расположение изобат не являются промером этого водоёма.
+                    Демонстрация цветовых зон по условному диапазону глубин. Форма и расположение изобат не являются промером этого водоёма.
                 </p>
             </div>
 
@@ -546,14 +576,18 @@ function DepthTab({ lake }: { lake: Waterbody }) {
                 </svg>
             </div>
 
-            <div className="grid grid-cols-4 gap-2" aria-label="Условная легенда глубин">
-                {palette.map((color, index) => (
-                    <div key={color} className="min-w-0 text-center">
-                        <span className="mx-auto block size-8 rounded-full ring-1 ring-black/5" style={{ backgroundColor: color }} />
-                        <span className="mt-1 block text-xs font-semibold text-neutral-700">{levels[index]} м</span>
-                    </div>
-                ))}
-            </div>
+            {levels ? (
+                <div className="grid grid-cols-4 gap-2" aria-label="Условная легенда глубин">
+                    {palette.map((color, index) => (
+                        <div key={color} className="min-w-0 text-center">
+                            <span className="mx-auto block size-8 rounded-full ring-1 ring-black/5" style={{ backgroundColor: color }} />
+                            <span className="mt-1 block text-xs font-semibold text-neutral-700">{levels[index]} м</span>
+                        </div>
+                    ))}
+                </div>
+            ) : (
+                <p className="text-xs text-neutral-500">Числовая шкала недоступна: максимальная глубина не указана.</p>
+            )}
 
             <dl className="grid grid-cols-2 gap-3">
                 <Stat label="Средняя глубина" value={formatMetric(meanDepth, "м")} />
@@ -562,15 +596,6 @@ function DepthTab({ lake }: { lake: Waterbody }) {
             <p className="text-xs leading-relaxed text-neutral-500">
                 Цвета показывают условное увеличение глубины от светлого к тёмному. Для точной карты нужны батиметрические данные или GPS-треки эхолота; сейчас они для этого водоёма не подключены.
             </p>
-        </section>
-    );
-}
-
-function PlaceholderTab({ title, description }: { title: string; description: string }) {
-    return (
-        <section className="rounded-xl border border-dashed border-neutral-300 p-5">
-            <h3 className="text-sm font-semibold text-neutral-800">{title}</h3>
-            <p className="mt-1 text-sm leading-relaxed text-neutral-500">{description}</p>
         </section>
     );
 }

@@ -1,38 +1,41 @@
 // app/components/search-box.tsx
-import { useEffect, useState } from "react";
+import { useRef } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { Link } from "react-router";
-import type { Waterbody } from "~/data/types/lakes";
-
-const MAX_RESULTS = 8;
+import type { WaterbodySearchItem } from "~/data/types/lakes";
+import { WATER_BODY_SEARCH_LIMIT, WATER_BODY_SEARCH_MAX_LENGTH } from "~/services/water-body-service";
 
 export function SearchBox({
     value,
     onChange,
     results,
+    open,
+    onOpenChange,
+    loading = false,
+    error,
+    onRetry,
     onPick,
 }: {
     value: string;
     onChange: (value: string) => void;
-    results: Waterbody[];
-    onPick: (id: string) => void;
+    results: WaterbodySearchItem[];
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    loading?: boolean;
+    error?: string;
+    onRetry: () => void;
+    onPick: (item: WaterbodySearchItem) => void;
 }) {
-    const [open, setOpen] = useState(false);
-
+    const inputRef = useRef<HTMLInputElement>(null);
     const hasQuery = value.trim().length > 0;
-    const shown = results.slice(0, MAX_RESULTS);
 
-    useEffect(() => {
-        if (hasQuery) setOpen(true);
-    }, [value, hasQuery]);
-
-    const pick = (id: string) => {
-        onPick(id);
-        setOpen(false);
+    const pick = (item: WaterbodySearchItem) => {
+        onPick(item);
+        onOpenChange(false);
     };
 
     return (
-        <Popover.Root open={open && hasQuery} onOpenChange={setOpen}>
+        <Popover.Root open={open && hasQuery} onOpenChange={onOpenChange}>
             <Popover.Anchor asChild>
                 <div className="flex items-center gap-2 rounded-xl bg-white px-3 py-2 shadow-lg ring-1 ring-black/5">
                     <svg
@@ -49,20 +52,22 @@ export function SearchBox({
                     </svg>
 
                     <input
+                        ref={inputRef}
                         type="search"
                         value={value}
-                        placeholder="Водоем, рыба, адрес…"
+                        placeholder="Водоём, район, рыба…"
+                        maxLength={WATER_BODY_SEARCH_MAX_LENGTH}
                         aria-label="Поиск водоемов"
                         className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-neutral-400"
-                        onChange={(e) => {
-                            onChange(e.target.value);
-                            setOpen(true);
-                        }}
-                        onFocus={() => setOpen(true)}
+                        onChange={(e) => onChange(e.target.value)}
+                        onFocus={() => onOpenChange(true)}
+                        onClick={() => onOpenChange(true)}
                         onKeyDown={(e) => {
-                            if (e.key === "Enter" && shown[0])
-                                pick(shown[0].id);
-                            if (e.key === "Escape") setOpen(false);
+                            if (e.key === "Enter" && open && !loading && !error && results[0]) {
+                                e.preventDefault();
+                                pick(results[0]);
+                            }
+                            if (e.key === "Escape") onOpenChange(false);
                         }}
                     />
                     <Link
@@ -85,46 +90,58 @@ export function SearchBox({
                     sideOffset={6}
                     // не уводим фокус из поля ввода, пока пользователь печатает
                     onOpenAutoFocus={(e) => e.preventDefault()}
+                    onCloseAutoFocus={(e) => e.preventDefault()}
+                    onInteractOutside={(e) => {
+                        if (e.target === inputRef.current) e.preventDefault();
+                    }}
                     className="z-50 max-h-80 w-[var(--radix-popover-trigger-width)] overflow-y-auto rounded-xl bg-white p-1 shadow-xl ring-1 ring-black/5"
                 >
-                    {shown.length === 0 ? (
+                    {loading ? (
+                        <p role="status" className="px-3 py-4 text-center text-sm text-neutral-500">
+                            Поиск водоёмов…
+                        </p>
+                    ) : error ? (
+                        <div role="alert" className="space-y-2 px-3 py-4 text-center text-sm text-neutral-500">
+                            <p>{error}</p>
+                            <button type="button" onClick={onRetry} className="font-semibold text-[#A14B4B]">Повторить</button>
+                        </div>
+                    ) : results.length === 0 ? (
                         <p className="px-3 py-4 text-center text-sm text-neutral-500">
                             Ничего не найдено
                         </p>
                     ) : (
                         <ul>
-                            {shown.map((lake) => (
+                            {results.map((lake) => (
                                 <li key={lake.id}>
                                     <button
                                         type="button"
-                                        onClick={() => pick(lake.id)}
-                                        className="flex w-full flex-col gap-1 rounded-lg px-3 py-2 text-left hover:bg-bg-[#E9A4A4] focus-visible:bg-bg-[#E9A4A4] focus-visible:outline-none"
+                                        onClick={() => pick(lake)}
+                                        className="flex w-full flex-col gap-1 rounded-lg px-3 py-2 text-left hover:bg-[#E9A4A4] focus-visible:bg-[#E9A4A4] focus-visible:outline-none"
                                     >
                                         <span className="text-sm font-medium text-neutral-900">
                                             {lake.name}
                                         </span>
                                         <span className="text-xs text-neutral-500">
-                                            {lake.address}
+                                            {lake.type}
                                         </span>
-                                        <span className="flex flex-wrap gap-1">
-                                            {lake.fish.slice(0, 4).map((f) => (
-                                                <span
-                                                    key={f}
-                                                    className="rounded-full bg-[#E9A4A4] px-2 py-0.5 text-[11px] "
-                                                >
-                                                    {f}
-                                                </span>
-                                            ))}
-                                        </span>
+                                        {lake.address && (
+                                            <span className="text-xs text-neutral-500">{lake.address}</span>
+                                        )}
+                                        {lake.fish.length > 0 && (
+                                            <span className="line-clamp-2 text-xs text-neutral-600">Рыба: {lake.fish.join(", ")}</span>
+                                        )}
                                     </button>
                                 </li>
                             ))}
                         </ul>
                     )}
 
-                    {results.length > MAX_RESULTS && (
+                    <p className="px-3 py-2 text-xs text-neutral-400">
+                        Поиск по всему справочнику водоёмов.
+                    </p>
+                    {!loading && !error && results.length === WATER_BODY_SEARCH_LIMIT && (
                         <p className="px-3 py-2 text-center text-xs text-neutral-400">
-                            Показаны первые {MAX_RESULTS} из {results.length}
+                            Показано до {WATER_BODY_SEARCH_LIMIT} результатов. Уточните запрос, если нужного водоёма нет.
                         </p>
                     )}
                 </Popover.Content>
