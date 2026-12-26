@@ -1,6 +1,7 @@
 // app/components/search-box.tsx
 import { useEffect, useState } from "react";
 import * as Popover from "@radix-ui/react-popover";
+import { Link } from "react-router";
 import type { Waterbody } from "~/data/types/lakes";
 
 const MAX_RESULTS = 8;
@@ -64,6 +65,17 @@ export function SearchBox({
                             if (e.key === "Escape") setOpen(false);
                         }}
                     />
+                    <Link
+                        to="/login"
+                        aria-label="Авторизация"
+                        title="Войти"
+                        className="grid size-8 shrink-0 place-items-center rounded-full text-neutral-600 hover:bg-neutral-100"
+                    >
+                        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8">
+                            <circle cx="12" cy="8" r="3.5" />
+                            <path d="M5 20c.7-3.5 3.1-5.3 7-5.3s6.3 1.8 7 5.3" />
+                        </svg>
+                    </Link>
                 </div>
             </Popover.Anchor>
 

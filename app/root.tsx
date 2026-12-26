@@ -9,6 +9,7 @@ import {
 
 import type { Route } from "./+types/root";
 import { Theme } from "@radix-ui/themes";
+import { AuthProvider } from "~/contexts/auth-context";
 import "./app.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 
@@ -43,7 +44,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
       </head>
       <body>
         <Theme>
-          {children}
+          <AuthProvider>
+            {children}
+          </AuthProvider>
           <ScrollRestoration />
           <Scripts />
         </Theme>

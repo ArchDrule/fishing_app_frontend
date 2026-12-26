@@ -1,8 +1,7 @@
 // app/components/lake-panel.tsx
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
-import { getLastCatch, type Waterbody } from "~/data/types/lakes";
-import { WeatherTab } from "~/components/weather-tab";
+import { lakes, type Waterbody } from "~/data/types/lakes";
 
 const dateFormat = new Intl.DateTimeFormat("ru-RU", {
     day: "numeric",
@@ -61,10 +60,7 @@ export function LakePanel({
                 </button>
             </header>
 
-            <Tabs.Root
-                defaultValue="info"
-                className="flex min-h-0 flex-1 flex-col"
-            >
+            <Tabs.Root defaultValue="info" className="flex min-h-0 flex-1 flex-col">
                 <Tabs.List
                     ref={tabsListRef}
                     onWheelCapture={(event) => {
@@ -170,40 +166,28 @@ export function LakePanel({
                     </TabTrigger>
                 </Tabs.List>
 
-                <Tabs.Content
-                    value="info"
-                    className="min-h-0 flex-1 overflow-y-auto p-4 outline-none"
-                >
+                <Tabs.Content value="info" className="min-h-0 flex-1 overflow-y-auto p-4 outline-none">
                     <div className="space-y-5">
                         <InfoTab lake={lake} onFishSelect={onFishSelect} />
                         <LastCatchSection lakeId={lake.id} />
                     </div>
                 </Tabs.Content>
 
-                <Tabs.Content
-                    value="depth"
-                    className="min-h-0 flex-1 overflow-y-auto p-4 outline-none"
-                >
+                <Tabs.Content value="depth" className="min-h-0 flex-1 overflow-y-auto p-4 outline-none">
                     <div className="space-y-5">
                         <DepthTab lake={lake} />
                         <LastCatchSection lakeId={lake.id} />
                     </div>
                 </Tabs.Content>
 
-                <Tabs.Content
-                    value="weather"
-                    className="min-h-0 flex-1 overflow-y-auto p-4 outline-none"
-                >
+                <Tabs.Content value="weather" className="min-h-0 flex-1 overflow-y-auto p-4 outline-none">
                     <div className="space-y-5">
-                        <WeatherTab lake={lake} />
+                        <PlaceholderTab title="Погода" description="Прогноз погоды и условия для рыбалки будут добавлены на следующем этапе." />
                         <LastCatchSection lakeId={lake.id} />
                     </div>
                 </Tabs.Content>
 
-                <Tabs.Content
-                    value="share"
-                    className="min-h-0 flex-1 overflow-y-auto p-4 outline-none"
-                >
+                <Tabs.Content value="share" className="min-h-0 flex-1 overflow-y-auto p-4 outline-none">
                     <div className="space-y-5">
                         <ShareTab lake={lake} />
                         <LastCatchSection lakeId={lake.id} />
@@ -225,11 +209,7 @@ function TabTrigger({
         <Tabs.Trigger
             value={value}
             onClick={(event) => {
-                event.currentTarget.scrollIntoView({
-                    behavior: "smooth",
-                    block: "nearest",
-                    inline: "center",
-                });
+                event.currentTarget.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
             }}
             className="flex shrink-0 snap-center gap-1 items-center -mb-px rounded-full bg-[#E9A4A4] border-transparent px-3 py-2 text-sm outline-none hover:text-neutral-900 focus-visible:text-neutral-900 data-[state=active]:font-medium data-[state=active]:text-white data-[state=active]:bg-[#A14B4B]"
         >
@@ -238,13 +218,7 @@ function TabTrigger({
     );
 }
 
-function InfoTab({
-    lake,
-    onFishSelect,
-}: {
-    lake: Waterbody;
-    onFishSelect: (fish: string) => void;
-}) {
+function InfoTab({ lake, onFishSelect }: { lake: Waterbody; onFishSelect: (fish: string) => void }) {
     return (
         <>
             {lake.description && (
@@ -357,7 +331,7 @@ function InfoTab({
                                 href={source.url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="text-sm text-[#A14B4B] underline decoration-[#A14B4B] underline-offset-2 hover:text-[#E9A4A4]"
+                                className="text-sm text-sky-700 underline decoration-sky-200 underline-offset-2 hover:text-sky-900"
                             >
                                 {source.label}
                             </a>
@@ -399,43 +373,124 @@ function Stat({ label, value }: { label: string; value: string }) {
     );
 }
 
-function LastCatchSection({ lakeId }: { lakeId: string }) {
-    // История личных уловов подключается после появления авторизации и серверного API.
-    const last = getLastCatch(lakeId);
+type StoredCatch = {
+    lakeId: string;
+    date: string;
+    photo: string;
+};
 
-    if (!last) {
-        return (
-            <div className="rounded-xl border border-dashed border-neutral-300 p-6 text-center">
-                <p className="text-sm font-medium text-neutral-800">
-                    Здесь пока нет ваших уловов
-                </p>
-                <p className="mt-1 text-sm text-neutral-500">
-                    После добавления записи о рыбалке последний улов появится
-                    здесь.
-                </p>
-            </div>
-        );
-    }
+const CATCH_STORAGE_KEY = "fishing-app-catches-v1";
+
+function LastCatchSection({ lakeId }: { lakeId: string }) {
+    const [record, setRecord] = useState<StoredCatch | null>(null);
+    const [isLoading, setIsLoading] = useState(false);
+    const [error, setError] = useState("");
+    const inputRef = useRef<HTMLInputElement>(null);
+
+    useEffect(() => {
+        try {
+            const raw = window.localStorage.getItem(CATCH_STORAGE_KEY);
+            const records: StoredCatch[] = raw ? JSON.parse(raw) : [];
+            setRecord(records.find((item) => item.lakeId === lakeId) ?? null);
+        } catch {
+            setRecord(null);
+            setError("Не удалось прочитать сохранённый улов.");
+        }
+    }, [lakeId]);
+
+    const uploadPhoto = (file?: File) => {
+        if (!file) return;
+        setError("");
+        if (!file.type.startsWith("image/")) {
+            setError("Можно загрузить только изображение.");
+            return;
+        }
+        setIsLoading(true);
+        const reader = new FileReader();
+        reader.onload = () => {
+            try {
+                const next: StoredCatch = {
+                    lakeId,
+                    date: new Date().toISOString(),
+                    photo: String(reader.result),
+                };
+                const raw = window.localStorage.getItem(CATCH_STORAGE_KEY);
+                const records: StoredCatch[] = raw ? JSON.parse(raw) : [];
+                const updated = [...records.filter((item) => item.lakeId !== lakeId), next];
+                window.localStorage.setItem(CATCH_STORAGE_KEY, JSON.stringify(updated));
+                setRecord(next);
+            } catch {
+                setError("Не удалось сохранить фото. Возможно, превышен лимит LocalStorage.");
+            } finally {
+                setIsLoading(false);
+                if (inputRef.current) inputRef.current.value = "";
+            }
+        };
+        reader.onerror = () => {
+            setError("Не удалось прочитать выбранное фото.");
+            setIsLoading(false);
+        };
+        reader.readAsDataURL(file);
+    };
+
+    const dateTimeFormat = new Intl.DateTimeFormat("ru-RU", {
+        day: "2-digit", month: "2-digit", year: "numeric",
+        hour: "2-digit", minute: "2-digit",
+    });
 
     return (
-        <article className="rounded-xl border border-neutral-200 p-4">
-            <p className="text-xs text-neutral-500">
-                {dateFormat.format(new Date(last.date))}
-            </p>
-            <p className="mt-1 text-base font-semibold capitalize text-neutral-900">
-                {last.fish}
-            </p>
+        <section className="space-y-3">
+            <div className="flex items-center justify-between gap-3">
+                <h3 className="text-sm font-semibold text-neutral-900">Мои уловы</h3>
+                <button
+                    type="button"
+                    onClick={() => inputRef.current?.click()}
+                    disabled={isLoading}
+                    className="rounded-lg bg-[#E9A4A4] px-3 py-2 text-xs font-semibold text-neutral-900 transition hover:bg-[#df9292] disabled:cursor-wait disabled:opacity-60"
+                >
+                    {record ? "Заменить фото" : "Добавить улов"}
+                </button>
+                <input
+                    ref={inputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(event) => uploadPhoto(event.currentTarget.files?.[0])}
+                />
+            </div>
 
-            <dl className="mt-3 grid grid-cols-2 gap-3">
-                <Stat label="Количество" value={`${last.count} шт.`} />
-                <Stat label="Общий вес" value={`${last.weightKg} кг`} />
-            </dl>
-
-            {last.note && (
-                <p className="mt-3 text-sm text-neutral-600">{last.note}</p>
+            {isLoading ? (
+                <div className="flex min-h-28 items-center justify-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50 text-sm text-neutral-600" role="status" aria-live="polite">
+                    <span className="size-5 animate-spin rounded-full border-2 border-neutral-300 border-t-neutral-800" />
+                    Загружаем фото…
+                </div>
+            ) : record ? (
+                <article className="flex gap-3 rounded-xl border border-neutral-200 bg-white p-3">
+                    <img src={record.photo} alt="Фотография улова" className="h-28 w-24 shrink-0 rounded-lg bg-neutral-100 object-cover" />
+                    <div className="min-w-0 flex-1 space-y-1.5 text-xs leading-relaxed text-neutral-700">
+                        <p className="font-semibold text-neutral-900">
+                            {dateTimeFormat.format(new Date(record.date))} — Карась (1 шт.)
+                        </p>
+                        <p><strong className="text-neutral-900">Место:</strong> {lakeNameForCatch(lakeId)}</p>
+                        <p><strong className="text-neutral-900">Погода:</strong> пасмурно, -12°C, ветер юго-западный 3 м/с, давление 745 мм рт. ст.</p>
+                        <p><strong className="text-neutral-900">Снасть:</strong> поплавочная удочка</p>
+                        <p><strong className="text-neutral-900">Наживка:</strong> мотыль</p>
+                    </div>
+                </article>
+            ) : (
+                <div className="rounded-xl border border-dashed border-neutral-300 p-6 text-center">
+                    <p className="text-sm font-medium text-neutral-800">Здесь пока нет ваших уловов</p>
+                    <p className="mt-1 text-sm text-neutral-500">Добавьте фотографию, чтобы сохранить демонстрационную запись об улове.</p>
+                </div>
             )}
-        </article>
+            {error && <p className="text-xs text-red-600" role="alert">{error}</p>}
+        </section>
     );
+}
+
+function lakeNameForCatch(lakeId: string) {
+    // Название водоёма для демонстрационной записи берётся из справочника.
+    return lakes.find((lake) => lake.id === lakeId)?.name ?? lakeId;
 }
 
 function DepthTab({ lake }: { lake: Waterbody }) {
@@ -443,9 +498,7 @@ function DepthTab({ lake }: { lake: Waterbody }) {
     const meanDepth = lake.meanDepthM;
     const scaleMax = maxDepth && maxDepth > 0 ? maxDepth : 7;
     const levels = [0.2, 0.4, 0.65, 1].map((part) =>
-        new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 }).format(
-            scaleMax * part,
-        ),
+        new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 }).format(scaleMax * part),
     );
     const palette = ["#a7e4f2", "#62c9ed", "#42afe0", "#246f9c"];
 
@@ -453,155 +506,71 @@ function DepthTab({ lake }: { lake: Waterbody }) {
         <section className="space-y-4">
             <div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-neutral-900">
-                        Рельеф дна
-                    </h3>
-                    <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-800">
-                        Схематическая модель
-                    </span>
+                    <h3 className="text-sm font-semibold text-neutral-900">Рельеф дна</h3>
+                    <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-800">Схематическая модель</span>
                 </div>
                 <p className="mt-1 text-xs leading-relaxed text-neutral-500">
-                    Демонстрация цветовых зон по диапазону глубин. Форма и
-                    расположение изобат не являются промером этого водоёма.
+                    Демонстрация цветовых зон по диапазону глубин. Форма и расположение изобат не являются промером этого водоёма.
                 </p>
             </div>
 
             <div className="overflow-hidden rounded-2xl border border-[#dce7df] bg-[#edf1e8]">
-                <svg
-                    viewBox="0 0 600 420"
-                    role="img"
-                    aria-label="Схематичное изображение водоёма с цветными зонами глубины"
-                    className="block h-auto w-full"
-                >
+                <svg viewBox="0 0 600 420" role="img" aria-label="Схематичное изображение водоёма с цветными зонами глубины" className="block h-auto w-full">
                     <defs>
-                        <pattern
-                            id="depth-land-grid"
-                            width="34"
-                            height="34"
-                            patternUnits="userSpaceOnUse"
-                        >
-                            <path
-                                d="M34 0H0V34"
-                                fill="none"
-                                stroke="#d7dfd1"
-                                strokeWidth="1"
-                            />
+                        <pattern id="depth-land-grid" width="34" height="34" patternUnits="userSpaceOnUse">
+                            <path d="M34 0H0V34" fill="none" stroke="#d7dfd1" strokeWidth="1" />
                         </pattern>
                         <clipPath id="depth-water-clip">
                             <path d="M110 22 C165 9 205 48 235 89 C267 132 294 152 329 192 C366 234 399 253 428 299 C455 341 430 383 389 397 C342 413 301 379 272 344 C237 303 209 278 179 235 C145 188 111 158 91 112 C73 72 77 36 110 22Z" />
                         </clipPath>
                     </defs>
                     <rect width="600" height="420" fill="#edf1e8" />
-                    <rect
-                        width="600"
-                        height="420"
-                        fill="url(#depth-land-grid)"
-                    />
-                    <path
-                        d="M0 85L600 22M0 300L600 360M35 0L180 420M475 0L365 420"
-                        stroke="#e1d9bf"
-                        strokeWidth="8"
-                        opacity=".8"
-                    />
-                    <path
-                        d="M0 85L600 22M0 300L600 360M35 0L180 420M475 0L365 420"
-                        stroke="#fffdf5"
-                        strokeWidth="5"
-                    />
+                    <rect width="600" height="420" fill="url(#depth-land-grid)" />
+                    <path d="M0 85L600 22M0 300L600 360M35 0L180 420M475 0L365 420" stroke="#e1d9bf" strokeWidth="8" opacity=".8" />
+                    <path d="M0 85L600 22M0 300L600 360M35 0L180 420M475 0L365 420" stroke="#fffdf5" strokeWidth="5" />
                     <g clipPath="url(#depth-water-clip)">
                         <rect width="600" height="420" fill={palette[0]} />
-                        <path
-                            d="M132 28 C177 21 207 65 240 109 C275 154 307 177 344 219 C382 263 417 292 425 331 C433 368 399 391 366 384 C324 375 296 336 267 300 C234 260 202 232 171 189 C140 148 109 103 104 70 C101 49 112 34 132 28Z"
-                            fill={palette[1]}
-                        />
-                        <path
-                            d="M158 51 C194 53 219 93 250 133 C284 176 320 202 352 242 C384 281 409 313 402 345 C395 372 367 372 340 350 C305 321 283 285 252 251 C222 218 188 182 164 143 C143 109 133 72 158 51Z"
-                            fill={palette[2]}
-                        />
-                        <path
-                            d="M203 98 C232 105 255 145 284 180 C313 215 348 242 371 279 C392 312 384 339 362 343 C336 347 313 316 288 284 C262 251 231 220 210 185 C190 151 180 111 203 98Z"
-                            fill={palette[3]}
-                        />
-                        <path
-                            d="M123 39 C166 31 197 80 228 121M145 167 C184 207 214 243 247 281M270 310C303 352 337 386 373 390"
-                            fill="none"
-                            stroke="#e7f8ff"
-                            strokeWidth="2"
-                            opacity=".75"
-                        />
+                        <path d="M132 28 C177 21 207 65 240 109 C275 154 307 177 344 219 C382 263 417 292 425 331 C433 368 399 391 366 384 C324 375 296 336 267 300 C234 260 202 232 171 189 C140 148 109 103 104 70 C101 49 112 34 132 28Z" fill={palette[1]} />
+                        <path d="M158 51 C194 53 219 93 250 133 C284 176 320 202 352 242 C384 281 409 313 402 345 C395 372 367 372 340 350 C305 321 283 285 252 251 C222 218 188 182 164 143 C143 109 133 72 158 51Z" fill={palette[2]} />
+                        <path d="M203 98 C232 105 255 145 284 180 C313 215 348 242 371 279 C392 312 384 339 362 343 C336 347 313 316 288 284 C262 251 231 220 210 185 C190 151 180 111 203 98Z" fill={palette[3]} />
+                        <path d="M123 39 C166 31 197 80 228 121M145 167 C184 207 214 243 247 281M270 310C303 352 337 386 373 390" fill="none" stroke="#e7f8ff" strokeWidth="2" opacity=".75" />
                     </g>
-                    <path
-                        d="M110 22 C165 9 205 48 235 89 C267 132 294 152 329 192 C366 234 399 253 428 299 C455 341 430 383 389 397 C342 413 301 379 272 344 C237 303 209 278 179 235 C145 188 111 158 91 112 C73 72 77 36 110 22Z"
-                        fill="none"
-                        stroke="#6da9a0"
-                        strokeWidth="3"
-                    />
+                    <path d="M110 22 C165 9 205 48 235 89 C267 132 294 152 329 192 C366 234 399 253 428 299 C455 341 430 383 389 397 C342 413 301 379 272 344 C237 303 209 278 179 235 C145 188 111 158 91 112 C73 72 77 36 110 22Z" fill="none" stroke="#6da9a0" strokeWidth="3" />
                     <g fill="#174b67" fontSize="12" fontWeight="600">
-                        <text x="128" y="70">
-                            мельче
-                        </text>
-                        <text x="306" y="239">
-                            глубже
-                        </text>
+                        <text x="128" y="70">мельче</text>
+                        <text x="306" y="239">глубже</text>
                     </g>
                     <g fill="#ffffff" opacity=".9">
-                        <circle cx="147" cy="113" r="3" />
-                        <circle cx="214" cy="202" r="3" />
-                        <circle cx="322" cy="296" r="3" />
-                        <circle cx="376" cy="337" r="3" />
+                        <circle cx="147" cy="113" r="3"/><circle cx="214" cy="202" r="3"/><circle cx="322" cy="296" r="3"/><circle cx="376" cy="337" r="3"/>
                     </g>
                 </svg>
             </div>
 
-            <div
-                className="grid grid-cols-4 gap-2"
-                aria-label="Условная легенда глубин"
-            >
+            <div className="grid grid-cols-4 gap-2" aria-label="Условная легенда глубин">
                 {palette.map((color, index) => (
                     <div key={color} className="min-w-0 text-center">
-                        <span
-                            className="mx-auto block size-8 rounded-full ring-1 ring-black/5"
-                            style={{ backgroundColor: color }}
-                        />
-                        <span className="mt-1 block text-xs font-semibold text-neutral-700">
-                            {levels[index]} м
-                        </span>
+                        <span className="mx-auto block size-8 rounded-full ring-1 ring-black/5" style={{ backgroundColor: color }} />
+                        <span className="mt-1 block text-xs font-semibold text-neutral-700">{levels[index]} м</span>
                     </div>
                 ))}
             </div>
 
             <dl className="grid grid-cols-2 gap-3">
-                <Stat
-                    label="Средняя глубина"
-                    value={formatMetric(meanDepth, "м")}
-                />
-                <Stat
-                    label="Максимальная глубина"
-                    value={formatMetric(maxDepth, "м")}
-                />
+                <Stat label="Средняя глубина" value={formatMetric(meanDepth, "м")} />
+                <Stat label="Максимальная глубина" value={formatMetric(maxDepth, "м")} />
             </dl>
             <p className="text-xs leading-relaxed text-neutral-500">
-                Цвета показывают условное увеличение глубины от светлого к
-                тёмному. Для точной карты нужны батиметрические данные или
-                GPS-треки эхолота; сейчас они для этого водоёма не подключены.
+                Цвета показывают условное увеличение глубины от светлого к тёмному. Для точной карты нужны батиметрические данные или GPS-треки эхолота; сейчас они для этого водоёма не подключены.
             </p>
         </section>
     );
 }
 
-function PlaceholderTab({
-    title,
-    description,
-}: {
-    title: string;
-    description: string;
-}) {
+function PlaceholderTab({ title, description }: { title: string; description: string }) {
     return (
         <section className="rounded-xl border border-dashed border-neutral-300 p-5">
             <h3 className="text-sm font-semibold text-neutral-800">{title}</h3>
-            <p className="mt-1 text-sm leading-relaxed text-neutral-500">
-                {description}
-            </p>
+            <p className="mt-1 text-sm leading-relaxed text-neutral-500">{description}</p>
         </section>
     );
 }
@@ -617,45 +586,24 @@ function ShareTab({ lake }: { lake: Waterbody }) {
 
     const share = (service: "vk" | "telegram" | "max") => {
         const { shareUrl, text } = getShareDetails();
-        const target =
-            service === "vk"
-                ? `https://vk.com/share.php?url=${encodeURIComponent(shareUrl)}&title=${encodeURIComponent(lake.name)}`
-                : service === "telegram"
-                  ? `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(text)}`
-                  : `https://max.ru/:share?text=${encodeURIComponent(`${text}\n${shareUrl}`)}`;
+        const target = service === "vk"
+            ? `https://vk.com/share.php?url=${encodeURIComponent(shareUrl)}&title=${encodeURIComponent(lake.name)}`
+            : service === "telegram"
+                ? `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(text)}`
+                : `https://max.ru/:share?text=${encodeURIComponent(`${text}\n${shareUrl}`)}`;
         window.open(target, "_blank", "noopener,noreferrer");
     };
 
     return (
         <section className="space-y-3">
             <div>
-                <h3 className="text-sm font-semibold text-neutral-900">
-                    Поделиться водоёмом
-                </h3>
-                <p className="mt-1 text-sm leading-relaxed text-neutral-500">
-                    Отправьте ссылку на карточку водоёма друзьям или в
-                    рыболовный чат.
-                </p>
+                <h3 className="text-sm font-semibold text-neutral-900">Поделиться водоёмом</h3>
+                <p className="mt-1 text-sm leading-relaxed text-neutral-500">Отправьте ссылку на карточку водоёма друзьям или в рыболовный чат.</p>
             </div>
             <div className="grid grid-cols-1 gap-2">
-                <ShareButton
-                    label="ВКонтакте"
-                    onClick={() => share("vk")}
-                    className="bg-[#0077FF] hover:bg-[#0067df]"
-                    mark="VK"
-                />
-                <ShareButton
-                    label="Telegram"
-                    onClick={() => share("telegram")}
-                    className="bg-[#229ED9] hover:bg-[#168bc3]"
-                    mark="TG"
-                />
-                <ShareButton
-                    label="MAX"
-                    onClick={() => share("max")}
-                    className="bg-[#6D5CE8] hover:bg-[#5b4bd0]"
-                    mark="M"
-                />
+                <ShareButton label="ВКонтакте" onClick={() => share("vk")} className="bg-[#0077FF] hover:bg-[#0067df]" mark="VK" />
+                <ShareButton label="Telegram" onClick={() => share("telegram")} className="bg-[#229ED9] hover:bg-[#168bc3]" mark="TG" />
+                <ShareButton label="MAX" onClick={() => share("max")} className="bg-[#6D5CE8] hover:bg-[#5b4bd0]" mark="M" />
             </div>
             <button
                 type="button"
@@ -667,35 +615,15 @@ function ShareTab({ lake }: { lake: Waterbody }) {
             >
                 Скопировать ссылку
             </button>
-            <p className="text-xs leading-relaxed text-neutral-400">
-                Ссылка откроет карточку этого водоёма в приложении. Для
-                корректной работы она должна быть опубликована на доступном
-                извне домене.
-            </p>
+            <p className="text-xs leading-relaxed text-neutral-400">Ссылка откроет карточку этого водоёма в приложении. Для корректной работы она должна быть опубликована на доступном извне домене.</p>
         </section>
     );
 }
 
-function ShareButton({
-    label,
-    mark,
-    className,
-    onClick,
-}: {
-    label: string;
-    mark: string;
-    className: string;
-    onClick: () => void;
-}) {
+function ShareButton({ label, mark, className, onClick }: { label: string; mark: string; className: string; onClick: () => void }) {
     return (
-        <button
-            type="button"
-            onClick={onClick}
-            className={`flex items-center gap-3 rounded-lg px-4 py-3 text-left text-sm font-semibold text-white transition-colors ${className}`}
-        >
-            <span className="grid size-8 place-items-center rounded-full bg-white/20 text-xs font-bold">
-                {mark}
-            </span>
+        <button type="button" onClick={onClick} className={`flex items-center gap-3 rounded-lg px-4 py-3 text-left text-sm font-semibold text-white transition-colors ${className}`}>
+            <span className="grid size-8 place-items-center rounded-full bg-white/20 text-xs font-bold">{mark}</span>
             Поделиться в {label}
         </button>
     );
