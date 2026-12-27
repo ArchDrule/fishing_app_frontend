@@ -53,19 +53,38 @@ export type UpdateCatchRequest = Partial<{
     notes: string | null;
 }>;
 
-export type FishOption = { id: number; name: string };
-type FishSpeciesDto = { id: number; nameRu: string };
+export type FishOption = { id: number; name: string; nameLat?: string | null;
+    minCatchSizeCm?: number | null; isProtected?: boolean; releaseAdvice?: string | null };
+type FishSpeciesDto = Omit<FishOption, "name"> & { nameRu: string };
 const path = "/api/v1/catches";
 const itemPath = (id: string) => `${path}/${encodeURIComponent(id)}`;
 
 export async function getFishSpecies(signal?: AbortSignal): Promise<FishOption[]> {
     const items = await apiRequest<FishSpeciesDto[]>("/api/v1/fish-species", { signal });
-    return items.map(({ id, nameRu }) => ({ id, name: nameRu }));
+    return items.map(({ id, nameRu, ...details }) => ({ id, name: nameRu, ...details }));
 }
 
 export function getCatches(waterBodyId?: string, signal?: AbortSignal) {
     const query = waterBodyId ? `?${new URLSearchParams({ waterBodyId })}` : "";
     return apiRequest<CatchResponse[]>(path + query, { signal });
+}
+
+export type CatchFilters = {
+    waterBodyId?: number; speciesId?: number; bait?: string;
+    season?: "winter" | "spring" | "summer" | "autumn";
+    aroundDate?: string; windowDays?: number; page?: number; size?: number;
+};
+
+export type CatchSearchPage = { content: CatchResponse[]; number: number; size: number;
+    totalElements: number; totalPages: number; first: boolean; last: boolean };
+
+export function searchCatches(filters: CatchFilters = {}, signal?: AbortSignal) {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) {
+        if (value !== undefined && value !== "") params.set(key, String(value));
+    }
+    const query = params.toString();
+    return apiRequest<CatchSearchPage>(`${path}/search${query ? "?" + query : ""}`, { signal });
 }
 
 function photoForm(payload: CreateCatchRequest | UpdateCatchRequest, photo: File): FormData {
@@ -75,8 +94,8 @@ function photoForm(payload: CreateCatchRequest | UpdateCatchRequest, photo: File
     return body;
 }
 
-export function createCatch(payload: CreateCatchRequest, photo: File, signal?: AbortSignal) {
-    return apiRequest<CatchResponse>(path, { method: "POST", signal, body: photoForm(payload, photo) });
+export function createCatch(payload: CreateCatchRequest, photo: File, signal?: AbortSignal, useExif = false) {
+    return apiRequest<CatchResponse>(path + (useExif ? "?useExif=true" : ""), { method: "POST", signal, body: photoForm(payload, photo) });
 }
 
 export function getCatch(id: string, signal?: AbortSignal) {

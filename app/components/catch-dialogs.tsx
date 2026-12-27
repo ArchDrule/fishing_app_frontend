@@ -165,6 +165,7 @@ function CatchEditor({ lake, original, busy, onBusy, onSaved, onMissing }: {
     const [fields, setFields] = useState(() => initialCatchFields(original));
     const [errors, setErrors] = useState<CatchFieldErrors>({});
     const [photo, setPhoto] = useState<File | null>(null);
+    const [useExif, setUseExif] = useState(false);
     const [photoError, setPhotoError] = useState<string | undefined>();
     const [fishOptionsResult, setFishOptionsResult] = useState<FishOption[] | null>(null);
     const [fishError, setFishError] = useState("");
@@ -228,8 +229,11 @@ function CatchEditor({ lake, original, busy, onBusy, onSaved, onMissing }: {
                 const weather = await getCatchWeather(lake);
                 if (controller.signal.aborted) return;
                 setStage("Сохраняем улов…");
-                saved = await createCatch(createCatchPayload(fields, lake.id, caughtAt, weather), photo, controller.signal);
-                if (weather === null) warning = "Улов сохранён без погоды: внешний сервис недоступен.";
+                saved = await createCatch(createCatchPayload(fields, lake.id, caughtAt, weather), photo, controller.signal, useExif);
+                if (saved.weather === null) {
+                    warning = weather === null ? "Улов сохранён без погоды: внешний сервис недоступен."
+                        : "Улов сохранён с датой съёмки. Текущая погода не подставлена к прошлому улову.";
+                }
             } else {
                 throw new Error("Не выбран водоём.");
             }
@@ -255,11 +259,18 @@ function CatchEditor({ lake, original, busy, onBusy, onSaved, onMissing }: {
                 setErrors((previous) => ({ ...previous, photo: message }));
                 setError("");
             }} />
+            {!original && photo && <label className="flex items-start gap-2 rounded-xl bg-neutral-50 p-3 text-xs text-neutral-700">
+                <input type="checkbox" checked={useExif} disabled={busy} onChange={(event) => setUseExif(event.currentTarget.checked)}
+                    className="mt-0.5 size-4 shrink-0 accent-[#A14B4B]" />
+                <span><strong>Использовать дату и GPS из фото</strong><br />
+                    Если метаданные доступны, дата съёмки заменит дату добавления улова.
+                    Выбранный водоём не изменится. Координаты останутся приватными.</span>
+            </label>}
             <Field label="Вид рыбы *" id={id("speciesId")} error={errors.speciesId}>
                 <select {...fieldProps("speciesId")} required>
                     <option value="">Выберите рыбу</option>
                     {originalUnmapped && <option value={original.speciesId!}>{fishName(original)}</option>}
-                    {fishOptions.map((fish) => <option key={fish.id} value={fish.id}>{fish.name}</option>)}
+                    {fishOptions.map((fish) => <option key={fish.id} value={fish.id}>{fish.name}{fish.isProtected ? " (охраняемый вид)" : ""}</option>)}
                 </select>
                 {!fishOptionsResult && !fishError && <p role="status" className="text-xs text-neutral-500">Загрузка справочника рыб…</p>}
                 {fishError && <p role="alert" className="text-xs text-[#A14B4B]">{fishError} <button type="button" disabled={busy} className="underline" onClick={() => { setFishError(""); setFishOptionsResult(null); setFishRevision((value) => value + 1); }}>Повторить</button></p>}

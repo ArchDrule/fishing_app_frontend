@@ -24,11 +24,19 @@ export type WaterbodySearchItem = WaterbodyMapItem & {
     fish: string[];
 };
 
+export type WaterbodyFishDetail = {
+    speciesId: number;
+    nameRu: string;
+    isProtected: boolean;
+    abundance: "RARE" | "COMMON" | "ABUNDANT" | null;
+};
+
 export type Waterbody = WaterbodyMapItem & {
     /** Район / населённый пункт из district. */
     address?: string;
     /** Виды рыб, упоминаемые в справочных/рыболовных источниках; не гарантия наличия или клёва. */
     fish: string[];
+    fishDetails?: WaterbodyFishDetail[];
     /** Площадь зеркала, км². */
     areaKm2?: number;
     /** Средняя глубина, м. */

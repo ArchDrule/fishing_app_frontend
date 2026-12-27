@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 
 import type { Waterbody, WaterbodyMapItem, WaterbodySearchItem } from "~/data/types/lakes";
 import { ApiError } from "~/services/api-client";
+import { trackEvent } from "~/services/analytics-service";
 import { getWaterBodies, getWaterBody, searchWaterBodies, type MapBounds } from "~/services/water-body-service";
 import { SearchBox } from "~/components/search-box";
 import { LakePanel } from "~/components/lake-panel";
@@ -55,7 +56,18 @@ export default function MapRoute() {
     const pointerStart = useRef<number | null>(null);
     const didDragHandle = useRef(false);
 
-    useEffect(() => setMounted(true), []);
+    const mapTracked = useRef(false);
+    const viewedLake = useRef<string | undefined>(undefined);
+    useEffect(() => {
+        setMounted(true);
+        if (!mapTracked.current) {
+            mapTracked.current = true;
+            trackEvent("MAP_OPENED");
+        }
+    }, []);
+    useEffect(() => {
+        if (!selectedId) viewedLake.current = undefined;
+    }, [selectedId]);
 
     const onBoundsChange = useCallback((next: MapBounds) => {
         setBounds((previous) =>
@@ -95,7 +107,13 @@ export default function MapRoute() {
         const controller = new AbortController();
         getWaterBody(selectedId, controller.signal)
             .then((lake) => {
-                if (!controller.signal.aborted) setCardResult({ id: selectedId, lake });
+                if (!controller.signal.aborted) {
+                    setCardResult({ id: selectedId, lake });
+                    if (viewedLake.current !== lake.id) {
+                        viewedLake.current = lake.id;
+                        trackEvent("WATER_BODY_VIEWED", lake.id);
+                    }
+                }
             })
             .catch((error: unknown) => {
                 if (!controller.signal.aborted) {

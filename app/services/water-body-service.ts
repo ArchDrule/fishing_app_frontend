@@ -5,6 +5,7 @@ import type {
     WaterbodyMapItem,
     WaterbodySearchItem,
     WaterbodySource,
+    WaterbodyFishDetail,
     WaterbodyType,
 } from "~/data/types/lakes";
 
@@ -45,6 +46,7 @@ export type WaterBodyCardDto = WaterBodyMapItemDto & {
     dataNote: string | null;
     fish: string[];
     sources: WaterbodySource[];
+    fishDetails?: WaterbodyFishDetail[];
 };
 
 export type WaterBodySearchItemDto = WaterBodyMapItemDto & {
@@ -93,6 +95,7 @@ export function toWaterbody(dto: WaterBodyCardDto): Waterbody {
         shoreline: dto.shoreline ?? undefined,
         dataNote: dto.dataNote ?? undefined,
         sources: dto.sources,
+        fishDetails: dto.fishDetails,
     };
 }
 

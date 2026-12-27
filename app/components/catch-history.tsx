@@ -1,8 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, useRef, type ReactNode } from "react";
 import { Link } from "react-router";
 import { DropdownMenu } from "radix-ui";
 import { useAuth } from "~/contexts/auth-context";
 import type { Waterbody } from "~/data/types/lakes";
+import { trackEvent } from "~/services/analytics-service";
 import { getCatches, type CatchResponse } from "~/services/catch-service";
 import { fishName, formatCatchDate, formatCatchWeather } from "~/services/catch-form";
 import { CatchDialog, catchErrorMessage, RequestError, Spinner, type CatchDialogAction } from "./catch-dialogs";
@@ -41,6 +42,7 @@ export function CatchHistoryProvider({ lake, children }: { lake?: Waterbody; chi
 
 function CatchHistoryStore({ lake, userId, children }: { lake?: Waterbody; userId?: string; children: ReactNode }) {
     const lakeId = lake?.id;
+    const trackedLake = useRef<string | undefined>(undefined);
     const [result, setResult] = useState<{ lakeId: string; revision: number; records: CatchResponse[]; error: string } | null>(null);
     const [revision, setRevision] = useState(0);
     const [notice, setNotice] = useState("");
@@ -54,11 +56,15 @@ function CatchHistoryStore({ lake, userId, children }: { lake?: Waterbody; userI
 
     useEffect(() => {
         setNotice("");
-        if (!userId || !lakeId) return;
+        if (!userId || !lakeId) { trackedLake.current = undefined; return; }
         const controller = new AbortController();
         const timer = setTimeout(() => {
             getCatches(lakeId, controller.signal).then((items) => {
                 if (!controller.signal.aborted) {
+                    if (trackedLake.current !== lakeId) {
+                        trackedLake.current = lakeId;
+                        trackEvent("CATCH_HISTORY_VIEWED", lakeId);
+                    }
                     setResult({ lakeId, revision, records: sortCatches(items.filter(
                         (item) => item.userId === userId && String(item.waterBodyId) === lakeId,
                     )), error: "" });

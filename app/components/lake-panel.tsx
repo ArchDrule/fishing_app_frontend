@@ -244,17 +244,22 @@ function InfoTab({ lake, onFishSelect }: { lake: Waterbody; onFishSelect: (fish:
                     Какая рыба встречается
                 </h3>
                 <div className="flex flex-wrap gap-1.5">
-                    {lake.fish.map((fish) => (
-                        <button
+                    {lake.fish.map((fish) => {
+                        const detail = lake.fishDetails?.find((item) => item.nameRu === fish);
+                        const abundance = detail?.abundance === "RARE" ? "редко"
+                            : detail?.abundance === "COMMON" ? "обычно"
+                            : detail?.abundance === "ABUNDANT" ? "часто" : undefined;
+                        return <button
                             key={fish}
                             type="button"
                             onClick={() => onFishSelect(fish)}
-                            title={`Подставить в поиск: ${fish}`}
+                            title={[`Подставить в поиск: ${fish}`, abundance, detail?.isProtected ? "Охраняемый вид" : null].filter(Boolean).join(" · ")}
                             className="rounded-full bg-[#E9A4A4] px-2.5 py-1 text-xs transition-colors hover:bg-[#d98d8d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A14B4B]"
                         >
-                            {fish}
-                        </button>
-                    ))}
+                            {fish}{detail?.isProtected && <span className="ml-1 font-semibold text-[#7d2929]"> (охраняемый)</span>}
+                            {abundance && <span className="ml-1 text-[10px] text-neutral-700">· {abundance}</span>}
+                        </button>;
+                    })}
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-neutral-500">
                     {lake.fish.length > 0
