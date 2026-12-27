@@ -1,8 +1,9 @@
 // app/components/lake-panel.tsx
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import * as Tabs from "@radix-ui/react-tabs";
 import type { Waterbody, WaterbodyAccessType } from "~/data/types/lakes";
 import { WeatherTab } from "~/components/weather-tab";
+import { CatchHistorySection } from "./catch-history";
 
 const dateFormat = new Intl.DateTimeFormat("ru-RU", {
     day: "numeric",
@@ -180,28 +181,28 @@ export function LakePanel({
                 <Tabs.Content value="info" className="min-h-0 flex-1 overflow-y-auto p-4 outline-none">
                     <div className="space-y-5">
                         <InfoTab lake={lake} onFishSelect={onFishSelect} />
-                        <LastCatchSection lakeId={lake.id} lakeName={lake.name} />
+                        <CatchHistorySection lake={lake} />
                     </div>
                 </Tabs.Content>
 
                 <Tabs.Content value="depth" className="min-h-0 flex-1 overflow-y-auto p-4 outline-none">
                     <div className="space-y-5">
                         <DepthTab lake={lake} />
-                        <LastCatchSection lakeId={lake.id} lakeName={lake.name} />
+                        <CatchHistorySection lake={lake} />
                     </div>
                 </Tabs.Content>
 
                 <Tabs.Content value="weather" className="min-h-0 flex-1 overflow-y-auto p-4 outline-none">
                     <div className="space-y-5">
                         <WeatherTab lake={lake} />
-                        <LastCatchSection lakeId={lake.id} lakeName={lake.name} />
+                        <CatchHistorySection lake={lake} />
                     </div>
                 </Tabs.Content>
 
                 <Tabs.Content value="share" className="min-h-0 flex-1 overflow-y-auto p-4 outline-none">
                     <div className="space-y-5">
                         <ShareTab lake={lake} />
-                        <LastCatchSection lakeId={lake.id} lakeName={lake.name} />
+                        <CatchHistorySection lake={lake} />
                     </div>
                 </Tabs.Content>
             </Tabs.Root>
@@ -404,121 +405,6 @@ function Stat({ label, value }: { label: string; value: string }) {
                 {value}
             </dd>
         </div>
-    );
-}
-
-type StoredCatch = {
-    lakeId: string;
-    date: string;
-    photo: string;
-};
-
-const CATCH_STORAGE_KEY = "fishing-app-catches-v1";
-
-function LastCatchSection({ lakeId, lakeName }: { lakeId: string; lakeName: string }) {
-    const [record, setRecord] = useState<StoredCatch | null>(null);
-    const [isLoading, setIsLoading] = useState(false);
-    const [error, setError] = useState("");
-    const inputRef = useRef<HTMLInputElement>(null);
-
-    useEffect(() => {
-        try {
-            const raw = window.localStorage.getItem(CATCH_STORAGE_KEY);
-            const records: StoredCatch[] = raw ? JSON.parse(raw) : [];
-            setRecord(records.find((item) => item.lakeId === lakeId) ?? null);
-        } catch {
-            setRecord(null);
-            setError("Не удалось прочитать сохранённый улов.");
-        }
-    }, [lakeId]);
-
-    const uploadPhoto = (file?: File) => {
-        if (!file) return;
-        setError("");
-        if (!file.type.startsWith("image/")) {
-            setError("Можно загрузить только изображение.");
-            return;
-        }
-        setIsLoading(true);
-        const reader = new FileReader();
-        reader.onload = () => {
-            try {
-                const next: StoredCatch = {
-                    lakeId,
-                    date: new Date().toISOString(),
-                    photo: String(reader.result),
-                };
-                const raw = window.localStorage.getItem(CATCH_STORAGE_KEY);
-                const records: StoredCatch[] = raw ? JSON.parse(raw) : [];
-                const updated = [...records.filter((item) => item.lakeId !== lakeId), next];
-                window.localStorage.setItem(CATCH_STORAGE_KEY, JSON.stringify(updated));
-                setRecord(next);
-            } catch {
-                setError("Не удалось сохранить фото. Возможно, превышен лимит LocalStorage.");
-            } finally {
-                setIsLoading(false);
-                if (inputRef.current) inputRef.current.value = "";
-            }
-        };
-        reader.onerror = () => {
-            setError("Не удалось прочитать выбранное фото.");
-            setIsLoading(false);
-        };
-        reader.readAsDataURL(file);
-    };
-
-    const dateTimeFormat = new Intl.DateTimeFormat("ru-RU", {
-        day: "2-digit", month: "2-digit", year: "numeric",
-        hour: "2-digit", minute: "2-digit",
-    });
-
-    return (
-        <section className="space-y-3">
-            <div className="flex items-center justify-between gap-3">
-                <h3 className="text-sm font-semibold text-neutral-900">Мои уловы</h3>
-                <button
-                    type="button"
-                    onClick={() => inputRef.current?.click()}
-                    disabled={isLoading}
-                    className="rounded-lg bg-[#E9A4A4] px-3 py-2 text-xs font-semibold text-neutral-900 transition hover:bg-[#df9292] disabled:cursor-wait disabled:opacity-60"
-                >
-                    {record ? "Заменить фото" : "Добавить улов"}
-                </button>
-                <input
-                    ref={inputRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(event) => uploadPhoto(event.currentTarget.files?.[0])}
-                />
-            </div>
-
-            {isLoading ? (
-                <div className="flex min-h-28 items-center justify-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50 text-sm text-neutral-600" role="status" aria-live="polite">
-                    <span className="size-5 animate-spin rounded-full border-2 border-neutral-300 border-t-neutral-800" />
-                    Загружаем фото…
-                </div>
-            ) : record ? (
-                <article className="flex gap-3 rounded-xl border border-neutral-200 bg-white p-3">
-                    <img src={record.photo} alt="Фотография улова" className="h-28 w-24 shrink-0 rounded-lg bg-neutral-100 object-cover" />
-                    <div className="min-w-0 flex-1 space-y-1.5 text-xs leading-relaxed text-neutral-700">
-                        <p className="font-semibold text-neutral-900">
-                            {dateTimeFormat.format(new Date(record.date))} — Карась (1 шт.)
-                        </p>
-                        <p><strong className="text-neutral-900">Место:</strong> {lakeName}</p>
-                        <p><strong className="text-neutral-900">Погода:</strong> пасмурно, -12°C, ветер юго-западный 3 м/с, давление 745 мм рт. ст.</p>
-                        <p><strong className="text-neutral-900">Снасть:</strong> поплавочная удочка</p>
-                        <p><strong className="text-neutral-900">Наживка:</strong> мотыль</p>
-                    </div>
-                </article>
-            ) : (
-                <div className="rounded-xl border border-dashed border-neutral-300 p-6 text-center">
-                    <p className="text-sm font-medium text-neutral-800">Здесь пока нет ваших уловов</p>
-                    <p className="mt-1 text-sm text-neutral-500">Добавьте фотографию, чтобы сохранить демонстрационную запись об улове.</p>
-                </div>
-            )}
-            {error && <p className="text-xs text-red-600" role="alert">{error}</p>}
-        </section>
     );
 }
 

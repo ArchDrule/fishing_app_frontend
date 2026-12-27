@@ -6,6 +6,7 @@ import { ApiError } from "~/services/api-client";
 import { getWaterBodies, getWaterBody, searchWaterBodies, type MapBounds } from "~/services/water-body-service";
 import { SearchBox } from "~/components/search-box";
 import { LakePanel } from "~/components/lake-panel";
+import { CatchHistoryProvider } from "~/components/catch-history";
 
 const WaterMap = lazy(() => import("~/components/water-map"));
 
@@ -252,6 +253,7 @@ export default function MapRoute() {
     );
 
     return (
+        <CatchHistoryProvider lake={selected}>
         <div className="relative h-dvh w-full overflow-hidden bg-neutral-100">
             <div className="absolute inset-0">
                 {mounted ? (
@@ -315,6 +317,7 @@ export default function MapRoute() {
 
             {mobilePanel}
         </div>
+        </CatchHistoryProvider>
     );
 }
 
